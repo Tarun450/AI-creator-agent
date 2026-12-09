@@ -1,0 +1,26 @@
+{
+  "name": "x-tweet-ai-agent",
+  "version": "1.0.0",
+  "description": "An n8n workflow that runs a technology account on X: research, judgement, writing, and a gate that is allowed to say no.",
+  "scripts": {
+    "build": "node workflow-source/build.js",
+    "test": "node scripts/validate-workflow.js",
+    "check": "node scripts/check-drift.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tarun450/X-tweet-AI-agent.git"
+  },
+  "keywords": [
+    "n8n",
+    "workflow",
+    "twitter",
+    "x",
+    "ai-agent",
+    "curation"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,28 @@
+# .github/workflows/validate.yml
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Rebuild the workflow artifact
+        run: node workflow-source/build.js workflows/x-tweet-ai-agent.json
+
+      - name: Fail if artifact drifted from sources
+        run: node scripts/check-drift.js
+
+      - name: Validate graph, syntax and behaviour
+        run: node scripts/validate-workflow.js

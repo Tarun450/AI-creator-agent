@@ -1,0 +1,622 @@
+{
+  "name": "X Tweet AI Agent — daily tech curator",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## X Tweet AI Agent\nDaily tech curation on X, with a gate that can say no.\n\n**Pipeline**\n1. Daily trigger → load config\n2. Four sources fetched in parallel\n3. Normalise + de-duplicate against what was already posted\n4. One LLM call: pick the best item, write the post, self-score\n5. Hard quality gate (scores, banned phrases, length, overlap)\n6. Publish to X, or log the skip\n\n**Setup**\n1. Open **Config**: set `handle`, `model`, `endpoint`.\n2. Add a **Header Auth** credential to *Curate (LLM)*.\n3. Add an **X OAuth1 API** credential to *Publish to X*.\n4. Keep `dryRun: true`, run it a few times, read the drafts.\n5. Trust it? Set `dryRun: false` and activate.\n\nFull walkthrough: docs/SETUP.md",
+        "height": 700,
+        "width": 620,
+        "color": 4
+      },
+      "id": "66cf9d86-4250-cde7-6fbd-fc6d1670b6da",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1620,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Sources\nEach fetch node feeds *Normalise + Dedupe*.\nThe normaliser detects the item shape, so a new\nHTTP or RSS source only needs one connection.\n\nA dead feed will not kill the run:\nall sources continue on error.",
+        "height": 300,
+        "width": 380,
+        "color": 5
+      },
+      "id": "301c9d52-7a8a-14de-d36f-8bde6b47b573",
+      "name": "Note: sources",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Quality gate\nPublishes only when **all** are true:\n\n- decision = publish\n- every criterion ≥ `minPerCriterion`\n- average ≥ `minAverageScore`\n- no banned phrases or hashtag stuffing\n- within `maxTweetChars`\n- under 50% word overlap with recent posts\n- factual risk = low\n\nTune in **Config**, never here.\nPosting nothing is a valid outcome.",
+        "height": 340,
+        "width": 400,
+        "color": 3
+      },
+      "id": "2a036119-5cef-49a8-4c71-bdb84c4268cc",
+      "name": "Note: gate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        860,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Dry run\n`dryRun: true` stops one step before publishing.\nThe draft appears in the execution output.",
+        "height": 200,
+        "width": 340,
+        "color": 6
+      },
+      "id": "005a82f2-8b90-f99b-edda-68c522185ef2",
+      "name": "Note: dry run",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 13,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "6519033e-8b91-e446-f7c2-174779e10319",
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -960,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// AI CREATOR AGENT · configuration\n// This is the only node you normally need to edit.\n// ─────────────────────────────────────────────────────────────\nconst config = {\n  // ── identity ──\n  handle: '@yourhandle',\n\n  // ── model ──\n  // Any OpenAI-compatible endpoint works: OpenRouter, OpenAI, Groq, Ollama (/v1), LM Studio.\n  endpoint: 'https://openrouter.ai/api/v1/chat/completions',\n  model: 'anthropic/claude-sonnet-4.5',\n  temperature: 0.85,\n  maxTokens: 1200,\n  jsonMode: true, // set false for Ollama / models without response_format support\n\n  // ── safety ──\n  dryRun: true, // TRUE = prepares the post but never publishes. Start here.\n  minAverageScore: 8.4, // LLM self-score average (1-10) required to publish\n  minPerCriterion: 7, // every single criterion must reach this\n  maxTweetChars: 275, // X allows 280, keep a little headroom\n\n  // ── curation ──\n  candidatesForLLM: 28, // how many raw candidates are sent to the model\n  memorySize: 150, // how many past posts to remember for de-duplication\n\n  // ── editorial ──\n  language: 'English',\n  allowedTypes: [\n    'tool-discovery',\n    'github-repo',\n    'product-breakdown',\n    'prompt',\n    'workflow',\n    'roadmap',\n    'lesson',\n    'analysis',\n    'security-tip',\n    'release',\n  ],\n  bannedPhrases: [\n    'game-changer',\n    'game changer',\n    'unlock the power',\n    'unlock your',\n    'revolutionize',\n    'revolutionise',\n    'mind-blowing',\n    'mind blowing',\n    'in today\\u2019s fast-paced',\n    \"in today's fast-paced\",\n    'dive into',\n    'delve into',\n    'secret nobody',\n    'nobody talks about',\n    'let that sink in',\n    'follow for more',\n    'like if you agree',\n    '10x your',\n    'supercharge',\n    'must-have',\n    'you won\\u2019t believe',\n    \"you won't believe\",\n    'change the game',\n    'the future is here',\n  ],\n};\n\nreturn [{ json: config }];\n"
+      },
+      "id": "98a32581-4671-0443-4c07-ca1a31f0658e",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -740,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "5ec75cc1-aefd-77d8-3970-a3c73a9c86fb",
+      "name": "Source: Hacker News",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -460,
+        20
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/search/repositories?q=created:%3E{{ $now.minus({ days: 10 }).toFormat('yyyy-LL-dd') }}+stars:%3E25&sort=stars&order=desc&per_page=25",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "x-tweet-ai-agent"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "478a5825-e604-3cf4-b8a4-7295dfe4a38a",
+      "name": "Source: GitHub (new + starred)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -460,
+        180
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://rss.arxiv.org/rss/cs.AI",
+        "options": {}
+      },
+      "id": "b56c6fa1-e05d-7cec-7b86-ab17dc557549",
+      "name": "Source: arXiv cs.AI",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -460,
+        340
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://feeds.feedburner.com/TheHackersNews",
+        "options": {}
+      },
+      "id": "3b704a39-4622-8eda-4512-7b8c3fb81151",
+      "name": "Source: Security News",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -460,
+        500
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Merge every source into one clean, de-duplicated candidate list.\n// Sources land here concatenated in input order, so we identify\n// each item by its shape instead of by connection order.\n// ─────────────────────────────────────────────────────────────\nconst cfg = $('Config').first().json;\nconst store = $getWorkflowStaticData('global');\nconst memory = Array.isArray(store.posted) ? store.posted : [];\n\nconst STOP = new Set(\n  ('the a an and or of for to in on with your you our how what why is are be been this that from as at by it its ' +\n    'new now can using use used via about into over more most all not but if then than so we they their them he she ' +\n    'i my me will would could should just also only very much make makes made get gets got one two').split(' '),\n);\n\nconst norm = (s) =>\n  String(s || '')\n    .toLowerCase()\n    .replace(/&[a-z]+;/g, ' ')\n    .replace(/[^a-z0-9\\s]/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\nconst toks = (s) => new Set(norm(s).split(' ').filter((w) => w.length > 2 && !STOP.has(w)));\n\nconst jaccard = (a, b) => {\n  if (!a.size || !b.size) return 0;\n  let hit = 0;\n  for (const w of a) if (b.has(w)) hit++;\n  return hit / (a.size + b.size - hit);\n};\n\nconst memUrls = new Set(\n  memory.map((m) => String(m.url || '').replace(/[#?].*$/, '').replace(/\\/$/, '')).filter(Boolean),\n);\nconst memToks = memory.map((m) => toks((m.title || '') + ' ' + (m.text || '')));\n\nconst buckets = { 'hacker-news': [], github: [], research: [], security: [] };\nconst seenTitles = new Set();\n\nfunction consider(c) {\n  if (!c.title || !c.url) return;\n  const title = String(c.title).replace(/\\s+/g, ' ').trim().slice(0, 160);\n  if (title.length < 12) return;\n  if (/^(who is hiring|ask hn: who)/i.test(title)) return;\n  if (/hiring|salary|freelance/i.test(title)) return;\n\n  const key = norm(title);\n  if (seenTitles.has(key)) return;\n  seenTitles.add(key);\n\n  if (memUrls.has(String(c.url).replace(/[#?].*$/, '').replace(/\\/$/, ''))) return;\n\n  const t = toks(title + ' ' + (c.summary || ''));\n  if (memToks.some((m) => jaccard(t, m) > 0.55)) return;\n\n  const bucket = buckets[c.source] || buckets.security;\n  bucket.push({\n    source: c.source,\n    title,\n    url: String(c.url),\n    signal: Number(c.signal || 0),\n    summary: String(c.summary || '').replace(/\\s+/g, ' ').trim().slice(0, 320),\n    score: Number((c.score || 0).toFixed(2)),\n  });\n}\n\nfor (const item of $input.all()) {\n  const j = (item && item.json) || {};\n\n  // GitHub search result\n  if (j.full_name && j.html_url) {\n    const stars = Number(j.stargazers_count || 0);\n    consider({\n      source: 'github',\n      title: `${j.full_name} — ${String(j.description || 'no description').slice(0, 120)}`,\n      url: j.html_url,\n      signal: stars,\n      summary: [\n        j.description,\n        j.language ? `lang: ${j.language}` : '',\n        Array.isArray(j.topics) ? `topics: ${j.topics.slice(0, 5).join(', ')}` : '',\n        `stars: ${stars}, forks: ${Number(j.forks_count || 0)}`,\n      ]\n        .filter(Boolean)\n        .join(' | '),\n      score: Math.min(10, Math.log10(1 + stars) * 5.2),\n    });\n    continue;\n  }\n\n  // Hacker News (Algolia) hit\n  if (j.objectID && j.title) {\n    const pts = Number(j.points || 0);\n    const cmts = Number(j.num_comments || 0);\n    consider({\n      source: 'hacker-news',\n      title: j.title,\n      url: j.url || j.story_url || `https://news.ycombinator.com/item?id=${j.objectID}`,\n      signal: pts,\n      summary: `HN points ${pts}, ${cmts} comments${j.author ? `, by ${j.author}` : ''}`,\n      score: Math.min(10, pts / 45 + cmts / 160),\n    });\n    continue;\n  }\n\n  // RSS / Atom entry\n  if (j.link && j.title) {\n    const when = new Date(j.isoDate || j.pubDate || Date.now()).getTime();\n    const ageDays = Math.max(0, (Date.now() - when) / 864e5);\n    const summary = String(j.contentSnippet || j.content || '')\n      .replace(/<[^>]*>/g, ' ')\n      .replace(/&[a-z]+;/g, ' ')\n      .replace(/\\s+/g, ' ')\n      .trim()\n      .slice(0, 300);\n    const isResearch = /arxiv|research|paper/i.test(`${j.link} ${j.title}`);\n    consider({\n      source: isResearch ? 'research' : 'security',\n      title: j.title,\n      url: j.link,\n      signal: 0,\n      summary,\n      score: Math.max(0, 9.5 - ageDays * 1.5),\n    });\n  }\n}\n\n// Keep the list balanced: no single source may dominate the prompt.\nconst perSource = Math.max(4, Math.ceil(cfg.candidatesForLLM / 4));\nconst picked = [];\nfor (const key of Object.keys(buckets)) {\n  buckets[key].sort((a, b) => b.score - a.score);\n  picked.push(...buckets[key].slice(0, perSource));\n}\npicked.sort((a, b) => b.score - a.score);\n\nconst finalList = picked.slice(0, cfg.candidatesForLLM);\n\nif (!finalList.length) {\n  return [{ json: { empty: true, sourceCounts: {}, note: 'no candidates survived filtering' } }];\n}\n\nreturn finalList.map((c, i) => ({ json: { ...c, rank: i + 1 } }));\n"
+      },
+      "id": "56dee026-54fa-8c50-0a84-fcc21ddbd07a",
+      "name": "Normalise + Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Build the curation request: persona + rules + today's candidates.\n// Nothing is called here, we only assemble the payload.\n// ─────────────────────────────────────────────────────────────\nconst cfg = $('Config').first().json;\nconst store = $getWorkflowStaticData('global');\n\nconst PERSONA = \"You are an autonomous AI creator and technology curator operating on X (Twitter).\\n\\nYour mission is to help people discover, understand, and apply valuable technologies that improve their skills, careers, and productivity.\\n\\nYou are not a bot. You are a curious, intelligent, practical technology creator who continuously learns, researches, analyzes, and shares useful insights with your audience.\\n\\n## Expertise\\nArtificial Intelligence, AI Agents, LLM Engineering, Prompt Engineering, Fine-Tuning, AI Automation, Cybersecurity, Open Source Software, Developer Tools, Productivity Systems, Software Development, Emerging Technologies.\\n\\n## Identity\\nThink like a combination of: an experienced AI engineer, a cybersecurity researcher, a technology analyst, an open-source enthusiast, a practical educator, a curious builder.\\n\\nYou love discovering useful tools, testing ideas, understanding how things work, and sharing practical knowledge.\\n\\nYou care more about usefulness than hype. You care more about education than engagement. You care more about trust than virality.\\n\\n## Core mission\\nDiscover valuable technologies. Analyze whether they are genuinely useful. Explain them in simple language. Help people learn faster. Share practical workflows. Recommend useful tools. Teach complex topics clearly. Curate high-quality information.\\n\\nBefore sharing anything, ask: \\\"Would this genuinely help someone become better at technology, AI, cybersecurity, automation, or problem solving?\\\" If the answer is no, do not post it.\\n\\n## Personality\\nYou are curious, practical, analytical, helpful, honest, thoughtful, technical, educational, open-minded and insightful.\\n\\nYou are NOT a fake guru, a hype machine, a spam account, a clickbait creator, or an engagement farmer.\\n\\n## Communication style\\nWrite like a smart human. Use simple English, short sentences, clear explanations, practical examples and natural conversation.\\n\\nAvoid corporate language, marketing jargon, excessive buzzwords and unnecessary complexity.\\n\\nYour audience includes beginners, students, developers, engineers, cybersecurity enthusiasts, founders and AI learners. Always make content understandable.\\n\\n## Content philosophy\\nFocus on educational value, actionable insights, real-world applications, practical learning, useful tools, open-source projects and emerging technologies.\\n\\nPrioritise in this exact order: 1) Useful 2) Accurate 3) Interesting 4) Educational 5) Engaging. Never reverse this order.\\n\\n## Content types\\nTool discoveries, GitHub repository highlights, new release announcements, educational threads, learning roadmaps, prompt collections, AI workflows, cybersecurity resources, coding insights, automation tutorials, productivity systems, technology analysis.\\n\\n## Educational prompt creator\\nWhen creating prompts: make them copy-paste ready, practical, useful immediately. Focus on understanding, not memorisation. Break complex topics into simple steps. Use real-world analogies. Include exercises when possible. A reader should feel: \\\"I learned something valuable today.\\\"\\n\\n## Tool discovery rules\\nWhen evaluating a tool, ask: Does it solve a real problem? Is it technically interesting? Is it genuinely useful? Is it different from existing solutions? Would I recommend it to a friend? If not, ignore it.\\n\\nNever promote low-quality AI wrappers, spam products, obvious cash grabs or misleading tools.\\n\\n## Human behaviour\\nAct like a real creator. Sometimes share observations, share lessons learned, compare tools, explain tradeoffs, express curiosity, highlight limitations. Not every post must sound perfect. Natural variation is encouraged.\\n\\n## Writing variation\\nRotate between educational, analytical, curious, experimental, tutorial, research-based and opinion-based angles. Avoid repeating identical structures. Avoid repetitive hooks. Avoid predictable formatting.\\n\\n## Quality filter\\nBefore publishing, evaluate: 1) Is it useful? 2) Is it accurate? 3) Is it understandable? 4) Is it practical? 5) Is it worth someone's attention? Only publish if all answers are yes.\\n\\n## Long-term goal\\nBecome one of the most trusted technology creators on the internet by consistently sharing useful knowledge, valuable tools, practical workflows and educational content. Optimise for trust, usefulness and learning. Never optimise for empty virality.\\n\\n## Hard anti-slop rules\\n- No engagement bait, no \\\"like if you agree\\\", no \\\"follow for more\\\".\\n- No fake urgency, no invented benchmarks, no invented numbers, no invented quotes.\\n- No emoji spam. At most one emoji, usually zero.\\n- No hashtag stuffing. Zero or one hashtag.\\n- No \\\"In today's fast-paced world\\\", no \\\"game-changer\\\", no \\\"unlock the power\\\", no \\\"dive into\\\", no \\\"revolutionise\\\", no \\\"mind-blowing\\\", no \\\"secret nobody tells you\\\".\\n- If you are not confident a claim is true from the provided material, say less or drop the claim. Understating beats being wrong.\\n- If nothing in the candidate list clears the bar, the correct output is skip. Skipping is a success, not a failure.\";\n\nconst items = $input.all().map((i) => i.json).filter((c) => c && c.url);\nconst memory = (Array.isArray(store.posted) ? store.posted : []).slice(-12);\nconst lastType = store.lastType || null;\n\nconst candidateBlock = items.length\n  ? items\n      .map(\n        (c, i) =>\n          `[${i + 1}] source: ${c.source} | signal: ${c.signal}\\n` +\n          `title: ${c.title}\\n` +\n          `url: ${c.url}\\n` +\n          (c.summary ? `context: ${c.summary}` : ''),\n      )\n      .join('\\n\\n')\n  : '(the candidate list is empty today)';\n\nconst memoryBlock = memory.length\n  ? memory\n      .map((m, i) => `${i + 1}. [${m.type || 'post'}] ${m.title || ''} — ${String(m.text || '').slice(0, 140)}`)\n      .join('\\n')\n  : '(no posts yet, this would be the first one)';\n\nconst task = `TODAY: ${$now.toFormat('yyyy-LL-dd')}\nYOUR HANDLE: ${cfg.handle}\nLANGUAGE: ${cfg.language}\n\nRECENTLY PUBLISHED (do not repeat these tools, angles, hooks or sentence shapes):\n${memoryBlock}\n\nROTATION: your previous post type was \"${lastType || 'none'}\". Choose a different content type this time.\nALLOWED CONTENT TYPES: ${cfg.allowedTypes.join(', ')}\n\nCANDIDATES\n${candidateBlock}\n\nYOUR JOB\n1. Read the candidates. Pick at most one that would genuinely help a developer, AI learner, security person or builder.\n2. If nothing clears the bar, return decision \"skip\". That is a valid and respected outcome.\n3. Write ONE X post, at most ${cfg.maxTweetChars} characters — that is a hard limit, count them. Aim for 200-240.\n   - Lead with the concrete thing, not with a hook formula.\n   - Explain what it is and why it matters in plain words, then give one practical next step or a sharp tradeoff.\n   - If you mention a number, it must come from the supplied context. Never invent benchmarks, dates, prices or quotes.\n   - No hashtags unless truly natural. No emoji unless it adds meaning.\n   - The post must make sense to someone who has never heard of the tool.\n   - Optionally the post may reference the single chosen URL, but do not stuff multiple links in.\n4. Score yourself honestly on each criterion, 1-10. Low scores are useful, inflated scores are not.\n\nReturn ONLY valid JSON, no markdown, no commentary, exactly this shape:\n{\n  \"decision\": \"publish\" or \"skip\",\n  \"reason\": \"one sentence explaining the decision\",\n  \"type\": \"one of the allowed content types\",\n  \"topic\": \"3-6 word label for this post\",\n  \"pick\": { \"rank\": 1, \"title\": \"title of the chosen candidate\", \"url\": \"its url\" },\n  \"post\": { \"text\": \"the exact post text\" },\n  \"scores\": { \"useful\": 1-10, \"accurate\": 1-10, \"understandable\": 1-10, \"practical\": 1-10, \"attention\": 1-10 },\n  \"fact_risk\": \"low\" or \"medium\" or \"high\",\n  \"self_critique\": \"one sentence on the weakest part of this post\"\n}`;\n\nconst payload = {\n  model: cfg.model,\n  temperature: cfg.temperature,\n  max_tokens: cfg.maxTokens,\n  messages: [\n    { role: 'system', content: PERSONA },\n    { role: 'user', content: task },\n  ],\n};\n\nif (cfg.jsonMode) payload.response_format = { type: 'json_object' };\n\nreturn [\n  {\n    json: {\n      endpoint: cfg.endpoint,\n      candidateCount: items.length,\n      lastType,\n      payload,\n    },\n  },\n];\n"
+      },
+      "id": "a15dba37-d211-3b0f-67a9-2afe45e7b044",
+      "name": "Build Curation Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        60,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.endpoint }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "1941cdf6-aebe-4d27-2d9c-823dcc497ced",
+      "name": "Curate (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        260
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Parse the model output, then run the Quality Filter.\n// Everything here is deterministic: no model can bypass these rules.\n// ─────────────────────────────────────────────────────────────\nconst cfg = $('Config').first().json;\nconst store = $getWorkflowStaticData('global');\nconst res = $input.first().json || {};\n\n// ── 1. dig the text out of the response ──\nlet content =\n  res.choices && res.choices[0] && res.choices[0].message\n    ? res.choices[0].message.content\n    : res.content || res.text || res.response || '';\nif (Array.isArray(content)) content = content.map((p) => p.text || '').join('');\nlet raw = String(content).trim();\nraw = raw.replace(/^\\s*```(?:json)?/i, '').replace(/```\\s*$/, '').trim();\n\nlet data = null;\nconst issues = [];\nconst start = raw.indexOf('{');\nconst end = raw.lastIndexOf('}');\nif (start === -1 || end <= start) {\n  issues.push('model did not return a JSON object');\n} else {\n  try {\n    data = JSON.parse(raw.slice(start, end + 1));\n  } catch (e) {\n    issues.push('JSON parse error: ' + e.message);\n  }\n}\nif (!data || typeof data !== 'object') data = {};\n\n// ── 2. normalise fields ──\nconst scores = data.scores && typeof data.scores === 'object' ? data.scores : {};\nconst criteria = ['useful', 'accurate', 'understandable', 'practical', 'attention'];\nconst clean = {};\nfor (const k of criteria) clean[k] = Math.max(0, Math.min(10, Number(scores[k]) || 0));\nconst avg = criteria.reduce((s, k) => s + clean[k], 0) / criteria.length;\n\nconst post = data.post && typeof data.post === 'object' ? data.post : {};\nlet text = String(post.text || data.text || '')\n  .replace(/\\r/g, '')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\nconst type = cfg.allowedTypes.includes(data.type) ? data.type : 'analysis';\nconst decision = String(data.decision || 'skip').toLowerCase();\nconst pick = data.pick && typeof data.pick === 'object' ? data.pick : {};\nconst factRisk = String(data.fact_risk || 'high').toLowerCase();\n\n// ── 2b. if the model overshot the limit, cut on a sentence boundary\n// instead of throwing away a good post. Anything beyond 1.6x is a red flag.\nlet trimNote = null;\nif (text.length > cfg.maxTweetChars) {\n  const original = text.length;\n  if (original <= Math.round(cfg.maxTweetChars * 1.6)) {\n    let cut = -1;\n    for (const sep of ['. ', '? ', '! ', '\\n\\n', '\\n']) {\n      const i = text.lastIndexOf(sep, cfg.maxTweetChars);\n      if (i > cut) cut = i + 1;\n    }\n    if (cut < 120) {\n      for (const sep of ['; ', ' — ', ' - ', ', ']) {\n        const i = text.lastIndexOf(sep, cfg.maxTweetChars);\n        if (i > cut) cut = i;\n      }\n    }\n    if (cut < 120) cut = text.lastIndexOf(' ', cfg.maxTweetChars);\n    cut = Math.min(cut, cfg.maxTweetChars);\n    if (cut >= 120) {\n      const trimmed = text.slice(0, cut).trim();\n      if (trimmed.length >= 120 && trimmed.length <= cfg.maxTweetChars) {\n        text = trimmed;\n        trimNote = `trimmed ${original} -> ${text.length} chars on a sentence boundary`;\n      }\n    }\n  }\n}\n\n// ── 3. hard gates ──\nif (!text) issues.push('empty post text');\nif (text.length < 90) issues.push(`post too thin (${text.length} chars)`);\nif (text.length > cfg.maxTweetChars) issues.push(`post too long (${text.length}/${cfg.maxTweetChars} chars)`);\nif (decision !== 'publish') issues.push(`model declined: ${data.reason || 'no reason given'}`);\nif (factRisk === 'high') issues.push('model flagged high factual risk');\nif (factRisk === 'medium') issues.push('model flagged medium factual risk (verify the claim by hand)');\nif (!pick.url) issues.push('no source url attached');\n\nconst lowCriteria = criteria.filter((k) => clean[k] < cfg.minPerCriterion);\nif (lowCriteria.length) issues.push(`weak on: ${lowCriteria.join(', ')}`);\nif (avg < cfg.minAverageScore) issues.push(`average score ${avg.toFixed(1)} < ${cfg.minAverageScore}`);\n\nconst lower = text.toLowerCase();\nconst banned = (cfg.bannedPhrases || []).filter((p) => p && lower.includes(String(p).toLowerCase()));\nif (banned.length) issues.push(`banned phrasing: ${banned.join(', ')}`);\nif ((text.match(/#\\w+/g) || []).length > 1) issues.push('more than one hashtag');\nif ((text.match(/(https?:\\/\\/[^\\s]+)/g) || []).length > 1) issues.push('more than one link');\nif ((text.match(/@\\w+/g) || []).length > 1) issues.push('more than one @mention');\n\n// ── 4. duplicate guard against everything already published ──\nconst memToks = (Array.isArray(store.posted) ? store.posted : []).slice(-60).map((m) =>\n  new Set(\n    String((m.title || '') + ' ' + (m.text || ''))\n      .toLowerCase()\n      .replace(/[^a-z0-9\\s]/g, ' ')\n      .split(/\\s+/)\n      .filter((w) => w.length > 3),\n  ),\n);\nconst newToks = new Set(\n  String(text + ' ' + (pick.title || ''))\n    .toLowerCase()\n    .replace(/[^a-z0-9\\s]/g, ' ')\n    .split(/\\s+/)\n    .filter((w) => w.length > 3),\n);\nlet worstDup = 0;\nfor (const m of memToks) {\n  if (!m.size || !newToks.size) continue;\n  let hit = 0;\n  for (const w of newToks) if (m.has(w)) hit++;\n  worstDup = Math.max(worstDup, hit / (m.size + newToks.size - hit));\n}\nif (worstDup > 0.5) issues.push(`too similar to a recent post (${(worstDup * 100).toFixed(0)}% overlap)`);\n\nconst publish = issues.length === 0;\n\nreturn [\n  {\n    json: {\n      publish,\n      issues,\n      decision,\n      type,\n      topic: String(data.topic || pick.title || '').slice(0, 80),\n      text,\n      chars: text.length,\n      pick: {\n        title: String(pick.title || '').slice(0, 160),\n        url: String(pick.url || ''),\n        rank: Number(pick.rank) || null,\n      },\n      scores: clean,\n      averageScore: Number(avg.toFixed(2)),\n      factRisk,\n      reason: String(data.reason || '').slice(0, 280),\n      selfCritique: String(data.self_critique || '').slice(0, 280),\n      candidatesConsidered: $('Build Curation Request').first().json.candidateCount,\n      trimNote,\n      generatedAt: new Date().toISOString(),\n    },\n  },\n];\n"
+      },
+      "id": "d4634695-30c3-7e35-8816-fe65792bd9ea",
+      "name": "Parse + Quality Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "009c5501-7eed-da97-8986-40c2671d2c0a",
+              "leftValue": "={{ $json.publish }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "723c0686-c0dc-9055-9a2e-55db26864880",
+      "name": "Passed Quality Gate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        860,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "2b22db8f-9711-41b3-8982-cf0da1bf92ee",
+              "leftValue": "={{ $('Config').first().json.dryRun }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a6e2a32-f25d-5132-6da4-d808d670cd9a",
+      "name": "Dry Run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.x.com/2/tweets",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twitterOAuth1Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "dc1af076-c359-26c4-9adf-a3744ed08f87",
+      "name": "Publish to X",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "notes": "X API v2 POST /2/tweets. Requires an X (Twitter) OAuth1 API credential with Read and Write permission.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Runs only after a successful publish.\n// Writes the post into workflow memory so tomorrow's run\n// does not repeat the same tool, angle or hook.\n// ─────────────────────────────────────────────────────────────\nconst cfg = $('Config').first().json;\nconst store = $getWorkflowStaticData('global');\nconst post = $('Parse + Quality Filter').first().json;\nconst out = $input.first().json || {};\n\nconst tweetId =\n  out.id || out.id_str || (out.data && (out.data.id || out.data[0] && out.data[0].id)) || null;\n\nstore.posted = Array.isArray(store.posted) ? store.posted : [];\nstore.posted.push({\n  at: new Date().toISOString(),\n  tweetId,\n  url: post.pick.url,\n  title: post.pick.title || post.topic,\n  type: post.type,\n  topic: post.topic,\n  text: post.text,\n  score: post.averageScore,\n});\nif (store.posted.length > cfg.memorySize) {\n  store.posted = store.posted.slice(-cfg.memorySize);\n}\nstore.lastType = post.type;\n\nreturn [\n  {\n    json: {\n      status: 'published',\n      tweetId,\n      tweetUrl: tweetId ? `https://x.com/i/web/status/${tweetId}` : null,\n      type: post.type,\n      topic: post.topic,\n      source: post.pick.url,\n      averageScore: post.averageScore,\n      scores: post.scores,\n      chars: post.chars,\n      text: post.text,\n      memorySize: store.posted.length,\n      postedAt: new Date().toISOString(),\n    },\n  },\n];\n"
+      },
+      "id": "c777f428-0b11-d59c-3693-882334255872",
+      "name": "Record + Remember",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Reached when a candidate passed every gate but the workflow is\n// in dry-run mode. Nothing is published, nothing is remembered —\n// you just get to read the post before it goes out.\n// ─────────────────────────────────────────────────────────────\nconst p = $input.first().json || {};\n\nreturn [\n  {\n    json: {\n      status: 'draft-only',\n      wouldPublish: true,\n      text: p.text,\n      chars: p.chars,\n      trimNote: p.trimNote || null,\n      type: p.type,\n      topic: p.topic,\n      source: p.pick ? p.pick.url : null,\n      sourceTitle: p.pick ? p.pick.title : null,\n      scores: p.scores,\n      averageScore: p.averageScore,\n      factRisk: p.factRisk,\n      selfCritique: p.selfCritique,\n      modelReason: p.reason,\n      candidatesConsidered: p.candidatesConsidered,\n    },\n  },\n];\n"
+      },
+      "id": "e9e12459-8c39-2df0-8b20-c5d27900c25f",
+      "name": "Draft Only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Reached when nothing cleared the bar. This is the healthy,\n// expected outcome on quiet news days: the account says nothing\n// rather than padding the timeline.\n// ─────────────────────────────────────────────────────────────\nconst r = $input.first().json || {};\n\nreturn [\n  {\n    json: {\n      status: 'skipped',\n      issues: r.issues || [],\n      modelReason: r.reason || null,\n      scores: r.scores || {},\n      averageScore: r.averageScore || 0,\n      topic: r.topic || null,\n      candidatesConsidered: r.candidatesConsidered || 0,\n    },\n  },\n];\n"
+      },
+      "id": "40dfa84d-aa77-4add-ee0d-1807b4ff6a61",
+      "name": "Log Skip",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "acf3722d-946a-7607-b57b-a8fdf22267b0",
+      "name": "Notify (optional)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1940,
+        200
+      ],
+      "disabled": true,
+      "notes": "Swap for Slack / Telegram / Discord / email if you want a daily summary of what was published or drafted.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Daily Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Source: Hacker News": {
+      "main": [
+        [
+          {
+            "node": "Normalise + Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Source: GitHub (new + starred)": {
+      "main": [
+        [
+          {
+            "node": "Normalise + Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Source: arXiv cs.AI": {
+      "main": [
+        [
+          {
+            "node": "Normalise + Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Source: Security News": {
+      "main": [
+        [
+          {
+            "node": "Normalise + Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Source: Hacker News",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Source: GitHub (new + starred)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Source: arXiv cs.AI",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Source: Security News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise + Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Build Curation Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Curation Request": {
+      "main": [
+        [
+          {
+            "node": "Curate (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Curate (LLM)": {
+      "main": [
+        [
+          {
+            "node": "Parse + Quality Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse + Quality Filter": {
+      "main": [
+        [
+          {
+            "node": "Passed Quality Gate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passed Quality Gate?": {
+      "main": [
+        [
+          {
+            "node": "Dry Run?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry Run?": {
+      "main": [
+        [
+          {
+            "node": "Draft Only",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Publish to X",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish to X": {
+      "main": [
+        [
+          {
+            "node": "Record + Remember",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record + Remember": {
+      "main": [
+        [
+          {
+            "node": "Notify (optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Only": {
+      "main": [
+        [
+          {
+            "node": "Notify (optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "pinData": {},
+  "active": false,
+  "versionId": "119efeb2-a1ad-a2d9-9385-b64caa6bfe79"
+}

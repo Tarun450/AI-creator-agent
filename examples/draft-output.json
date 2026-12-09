@@ -1,0 +1,46 @@
+[
+  {
+    "_comment": "Illustrative output of the `Draft Only` node. The repository and tool below are fictional; the shape and the numbers are what the workflow actually emits.",
+    "status": "draft-only",
+    "wouldPublish": true,
+    "text": "acme/agentkit open sourced their agent primitives: tool calling, retries and tracing, about 200 lines each.\n\nYou can read all of it in an afternoon. That is the point. Most frameworks hide the loop behind a config file; this one lets you watch it work before you depend on it.",
+    "chars": 275,
+    "trimNote": "trimmed 298 -> 275 chars on a sentence boundary",
+    "type": "github-repo",
+    "topic": "agentkit primitives",
+    "source": "https://github.com/acme/agentkit",
+    "sourceTitle": "acme/agentkit — Composable primitives for building tool-using agents",
+    "scores": {
+      "useful": 9,
+      "accurate": 9,
+      "understandable": 9,
+      "practical": 9,
+      "attention": 8
+    },
+    "averageScore": 8.8,
+    "factRisk": "low",
+    "selfCritique": "Could name one concrete primitive earlier.",
+    "modelReason": "A small, readable implementation of the thing most agent tutorials hand-wave.",
+    "candidatesConsidered": 28
+  },
+  {
+    "_comment": "Illustrative output of the `Log Skip` node. Nothing cleared the bar, so the account stayed quiet.",
+    "status": "skipped",
+    "issues": [
+      "average score 7.4 < 8.4",
+      "weak on: practical",
+      "model flagged medium factual risk (verify the claim by hand)"
+    ],
+    "modelReason": "Three model releases and no way to verify the benchmark claims; the rest is commentary on other commentary.",
+    "scores": {
+      "useful": 7,
+      "accurate": 7,
+      "understandable": 8,
+      "practical": 6,
+      "attention": 9
+    },
+    "averageScore": 7.4,
+    "topic": "weekly model releases",
+    "candidatesConsidered": 24
+  }
+]
