@@ -1,6 +1,6 @@
 <div align="center">
 
-# X Tweet AI Agent
+# AI Creator Agent
 
 **An n8n workflow that runs a technology account on X: research, judgement, writing, and a gate that is allowed to say no.**
 
